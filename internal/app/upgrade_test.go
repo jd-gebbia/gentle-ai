@@ -36,14 +36,10 @@ func TestRunArgs_UpgradeDryRun(t *testing.T) {
 
 	out := buf.String()
 
-	// Must mention it is dry-run or no-op.
-	if !strings.Contains(out, "dry") && !strings.Contains(out, "Dry") &&
-		!strings.Contains(out, "no upgrade") && !strings.Contains(out, "No upgrade") &&
-		!strings.Contains(out, "up to date") && !strings.Contains(out, "Up to date") &&
-		!strings.Contains(out, "Update check incomplete") &&
-		!strings.Contains(out, "0 upgrade") {
+	// Must mention the local-build-only no-op behavior.
+	if !strings.Contains(out, "Local-build-only") && !strings.Contains(out, "local-build") {
 		t.Logf("upgrade --dry-run output:\n%s", out)
-		t.Errorf("output should mention dry-run or no upgrades available")
+		t.Errorf("output should mention the local-build-only behavior")
 	}
 
 	// Must NOT mention install or sync.

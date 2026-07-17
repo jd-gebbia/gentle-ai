@@ -19,6 +19,22 @@ GITHUB_REPO="gentle-ai"
 BINARY_NAME="gentle-ai"
 BREW_TAP="Gentleman-Programming/homebrew-tap"
 BREW_FORMULA_REF="gentleman-programming/tap/${BINARY_NAME}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT=""
+
+resolve_repo_root() {
+    if [ -n "$REPO_ROOT" ]; then
+        return 0
+    fi
+
+    local candidate="${SCRIPT_DIR}/.."
+    if [ -f "${candidate}/go.mod" ] && [ -d "${candidate}/cmd/gentle-ai" ]; then
+        REPO_ROOT="$candidate"
+        return 0
+    fi
+
+    return 1
+}
 
 # ============================================================================
 # Color support
@@ -93,20 +109,21 @@ ${BOLD}Gentle-AI installer${NC}
 Usage: install.sh [OPTIONS]
 
 Options:
-  --method METHOD   Force install method: brew, go, binary (default: auto-detect)
+  --method METHOD   Force install method: local, brew, go, binary (default: auto-detect)
   --channel CHANNEL Gentle AI channel: stable (default), beta, or nightly (env: GENTLE_AI_CHANNEL)
-  --dir DIR         Custom install directory for binary method
+  --dir DIR         Custom install directory for local/binary methods
   --insecure        Skip checksum verification (not recommended)
   -h, --help        Show this help
 
 Install methods (auto-detected in priority order):
-  1. brew    — Homebrew tap (recommended)
-  2. go      — go install from source
-  3. binary  — Pre-built binary from GitHub Releases
+  1. local   — Build the current checkout from the repository source
+  2. brew    — Homebrew tap (recommended for public releases)
+  3. go      — go install from source
+  4. binary  — Pre-built binary from GitHub Releases
 
 Examples:
   curl -sL https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/main/scripts/install.sh | bash
-  ./install.sh --method binary
+  ./install.sh --method local
   ./install.sh --channel beta
   ./install.sh --method binary --dir \$HOME/.local/bin
   ./install.sh --method binary --insecure   # skip checksum (not recommended)
@@ -174,21 +191,40 @@ check_prerequisites() {
         missing+=("git")
     fi
 
+    if [ "${INSTALL_METHOD:-}" = "go" ] || [ "${INSTALL_METHOD:-}" = "local" ]; then
+        if ! command -v go &>/dev/null; then
+            missing+=("go")
+        fi
+    fi
+
     if [ ${#missing[@]} -gt 0 ]; then
         fatal "Missing required tools: ${missing[*]}. Please install them and try again."
     fi
 
-    success "curl and git are available"
+    if [ "${INSTALL_METHOD:-}" = "go" ] || [ "${INSTALL_METHOD:-}" = "local" ]; then
+        success "curl, git, and go are available"
+    else
+        success "curl and git are available"
+    fi
 }
 
 # ============================================================================
 # Install method detection
 # ============================================================================
 
+find_local_repo_root() {
+    resolve_repo_root
+}
+
 detect_install_method() {
     if [ "${CHANNEL}" = "beta" ]; then
-        if [ -n "${FORCE_METHOD:-}" ] && [ "${FORCE_METHOD}" != "go" ]; then
-            fatal "--channel beta installs Gentle AI from main and only supports --method go"
+        if [ -n "${FORCE_METHOD:-}" ] && [ "${FORCE_METHOD}" != "go" ] && [ "${FORCE_METHOD}" != "local" ]; then
+            fatal "--channel beta installs Gentle AI from the current checkout and only supports --method go or --method local"
+        fi
+        if [ -n "${FORCE_METHOD:-}" ] && [ "${FORCE_METHOD}" = "local" ]; then
+            INSTALL_METHOD="local"
+            info "Using beta channel with local checkout"
+            return
         fi
         INSTALL_METHOD="go"
         info "Using beta channel — will install ${BINARY_NAME} from main via go install"
@@ -197,10 +233,16 @@ detect_install_method() {
 
     if [ -n "${FORCE_METHOD:-}" ]; then
         case "$FORCE_METHOD" in
-            brew|go|binary) INSTALL_METHOD="$FORCE_METHOD" ;;
-            *) fatal "Unknown install method: $FORCE_METHOD. Use: brew, go, or binary" ;;
+            local|brew|go|binary) INSTALL_METHOD="$FORCE_METHOD" ;;
+            *) fatal "Unknown install method: $FORCE_METHOD. Use: local, brew, go, or binary" ;;
         esac
         info "Using forced method: $INSTALL_METHOD"
+        return
+    fi
+
+    if find_local_repo_root; then
+        INSTALL_METHOD="local"
+        info "Local checkout detected at ${REPO_ROOT} — will build from repository source"
         return
     fi
 
@@ -259,6 +301,52 @@ install_brew() {
             print_homebrew_failure_help "$output"
             fatal "Failed to install ${BINARY_NAME} via Homebrew"
         fi
+    fi
+}
+
+# ============================================================================
+# Install from local checkout
+# ============================================================================
+
+install_local_checkout() {
+    step "Installing from local checkout"
+
+    if ! command -v go &>/dev/null; then
+        fatal "Go is required to build from the local checkout. Install Go and try again."
+    fi
+
+    if ! resolve_repo_root; then
+        fatal "Local checkout root could not be determined from ${SCRIPT_DIR}"
+    fi
+
+    local install_dir="${INSTALL_DIR:-}"
+    if [ -z "$install_dir" ]; then
+        if [ -d "/usr/local/bin" ] && [ -w "/usr/local/bin" ]; then
+            install_dir="/usr/local/bin"
+        elif [ "$(id -u)" = "0" ]; then
+            install_dir="/usr/local/bin"
+        else
+            install_dir="${HOME}/.local/bin"
+        fi
+    fi
+
+    mkdir -p "$install_dir"
+
+    local target="${install_dir}/${BINARY_NAME}"
+    info "Building ${BINARY_NAME} from ${REPO_ROOT}"
+    if ! (cd "$REPO_ROOT" && go build -o "$target" ./cmd/gentle-ai); then
+        fatal "Failed to build ${BINARY_NAME} from local checkout"
+    fi
+
+    chmod +x "$target"
+    success "Installed ${BINARY_NAME} from local checkout to ${target}"
+
+    if [[ ":$PATH:" != *":${install_dir}:"* ]]; then
+        warn "${install_dir} is not in your PATH"
+        echo ""
+        warn "Add this to your shell profile (~/.bashrc, ~/.zshrc, etc.):"
+        echo -e "  ${DIM}export PATH=\"\$PATH:${install_dir}\"${NC}"
+        echo ""
     fi
 }
 
@@ -604,10 +692,11 @@ main() {
     step "Detecting platform"
     detect_platform
 
-    check_prerequisites
     detect_install_method
+    check_prerequisites
 
     case "$INSTALL_METHOD" in
+        local)  install_local_checkout ;;
         brew)   install_brew ;;
         go)     install_go ;;
         binary) install_binary ;;

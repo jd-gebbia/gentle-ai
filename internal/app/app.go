@@ -140,15 +140,11 @@ func RunArgs(args []string, stdout io.Writer) error {
 		return profile
 	}
 
-	// Self-update: check for a newer gentle-ai release and apply it before
-	// CLI/TUI dispatch. Errors are non-fatal — logged and swallowed.
-	// Skip auto-upgrade on TUI entry (len(args) == 0) to avoid silently
-	// replacing the binary while the user expects a clean TUI launch (#696).
+	// Self-update is disabled for this repository. The application is expected to
+	// be installed only from a local build, so automatic replacement is not allowed.
 	isTUIFlow := len(args) == 0
 	if !isTUIFlow && !isExplicitUpdateFlow(args) {
-		if err := selfUpdateFn(context.Background(), Version, resolveProfile(), stdout); err != nil {
-			_, _ = fmt.Fprintf(stdout, "Warning: self-update failed: %v\n", err)
-		}
+		_, _ = fmt.Fprintf(stdout, "Local-build-only mode: self-update is disabled. Reinstall from the local checkout with --method local.\n")
 	}
 
 	if len(args) == 0 {
@@ -218,9 +214,11 @@ func RunArgs(args []string, stdout io.Writer) error {
 
 	switch args[0] {
 	case "update":
-		return runUpdate(context.Background(), Version, resolveProfile(), stdout)
+		_, _ = fmt.Fprintln(stdout, "Local-build-only mode: update checks are disabled; this binary is installed from a local build only.")
+		return nil
 	case "upgrade":
-		return runUpgrade(context.Background(), args[1:], result, stdout)
+		_, _ = fmt.Fprintln(stdout, "Local-build-only mode: upgrade is disabled; reinstall from the local checkout instead.")
+		return nil
 	case "install":
 		installResult, err := cli.RunInstall(args[1:], result)
 		if err != nil {

@@ -8,6 +8,8 @@ import (
 func printHelp(w io.Writer, version string) {
 	fmt.Fprintf(w, `gentle-ai — Gentle-AI: Ecosystem, Frameworks, Workflows (%s)
 
+*NOTE: This is AtlasForge's custom Gentle AI build, not the original Gentle AI project.
+
 USAGE
   gentle-ai                     Launch interactive TUI
   gentle-ai <command> [flags]
@@ -43,8 +45,8 @@ COMPATIBILITY COMMANDS
   review-validate --cwd <repo> --receipt <path> (--request <path> | --lineage <id> --gate <gate>)
                Validate legacy v1 authority; native mode needs lineage/gate and derives authority
                Bundle, policy, ledger, fix-delta, evidence, CI, and release flags are optional compatibility or exceptional inputs
-  update       Check for available updates
-  upgrade      Apply updates to managed tools
+  update       Check for available updates (disabled in local-build-only mode)
+  upgrade      Apply updates to managed tools (disabled in local-build-only mode)
   restore      Restore a config backup
   doctor       Run ecosystem health diagnostics
   version      Print version
