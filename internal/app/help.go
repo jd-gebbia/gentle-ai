@@ -8,7 +8,7 @@ import (
 func printHelp(w io.Writer, version string) {
 	fmt.Fprintf(w, `gentle-ai — Gentle-AI: Ecosystem, Frameworks, Workflows (%s)
 
-*NOTE: This is AtlasForge's custom Gentle AI build, not the original Gentle AI project. 
+*NOTE: This is AtlasForge's custom Gentle AI build, not the original Gentle AI project.
 
 USAGE
   gentle-ai                     Launch interactive TUI
